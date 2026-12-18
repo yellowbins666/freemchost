@@ -57,7 +57,7 @@ jobs:
         env:
           FREE_EMAIL: ${{ secrets.FREE_EMAIL || '' }}
           FREE_PASSWORD: ${{ secrets.FREE_PASSWORD || '' }}
-          SERVER_PAGE_URL: ${{ secrets.SERVER_PAGE_URL || '' }}
+          SERVER_PAGE_URL: https://freemchost.com/app/servers/5cef8017-47f8-4f78-928f-596d9d4d53e5?tab=manage
           TG_BOT_TOKEN: ${{ secrets.TG_BOT_TOKEN }}
           TG_CHAT_ID: ${{ secrets.TG_CHAT_ID }}
           PROXY_URL: socks5://127.0.0.1:1080 # 确保 Playwright 连入 sing-box 本地端口
