@@ -321,15 +321,26 @@ return savedScreenshot;
 }
 
 // 核心租期核对、多模态续期击发及数据回验
-async function handleBillingRenew(page) {
+async function handleBillingRenew(page, serverUrl) {
 let savedScreenshot = null;
 try {
-console.log('👉 切换至 PLAN Billing 页面核对租期...');
+console.log('👉 打开续期页 (tab=manage) 核对租期...');
+if (serverUrl) {
+await page.goto(serverUrl, { waitUntil: 'domcontentloaded', timeout: 45000}).catch(() => {});
+await page.waitForTimeout(2500);
+await cleanPopup(page);
+}
+// manage 页上若已能读到倒计时就直接在该页续期；读不到再退回旧版 Billing/PLAN 标签页
+let probeTime = await extractExpiryTime(page, 2);
+if (!probeTime) {
 const billingTab = page.locator('[role="tab"]:has-text("Billing"), button:has-text("PLAN")').last();
 if (await billingTab.isVisible({ timeout: 5000}).catch(() => false)) {
 await billingTab.click({ force: true});
 await page.waitForTimeout(2500);
 await cleanPopup(page);
+}
+}
+if (true) {
 
 // 1. 获取当前实时剩余时间
 let timeData = await extractExpiryTime(page);
@@ -379,7 +390,11 @@ console.log(`📡 抓取到实际加时 RPC 响应: ${u.substring(0, 50)}...`);
 page.on('response', rpcCheck);
 
 console.log('👉 启动多模态实体物理击发 [60 hours]...');
-const targetOption = page.locator('div, button').filter({ hasText: /^60 hours/i}).last();
+let targetOption = page.locator('div, button').filter({ hasText: /^60 hours/i}).last();
+if (!(await targetOption.isVisible({ timeout: 3000}).catch(() => false))) {
+targetOption = page.locator('div, button').filter({ hasText: /^36 hours/i}).last();
+console.log('ℹ️ 未见 60 hours 选项，改点 36 hours');
+}
 await targetOption.waitFor({ state: 'visible', timeout: 8000});
 await targetOption.scrollIntoViewIfNeeded().catch(() => {});
 
@@ -409,7 +424,7 @@ await page.waitForTimeout(500);
 if (!actionRpcTriggered) {
 try {
 await page.evaluate(() => {
-const cardEl = Array.from(document.querySelectorAll('*')).find(el => (el.textContent || '').includes('60 hours'));
+const cardEl = Array.from(document.querySelectorAll('*')).find(el => /60 hours|36 hours/.test(el.textContent || ''));
 if (cardEl) {
 const form = cardEl.closest('form');
 if (form) form.requestSubmit();
@@ -442,12 +457,19 @@ await page.reload({ waitUntil: 'domcontentloaded'});
 await page.waitForTimeout(3000);
 await cleanPopup(page);
 
-// 切回 Billing 标签
+// 切回续期页回读；manage 页读不到倒计时再退回 Billing 标签
+if (serverUrl) {
+await page.goto(serverUrl, { waitUntil: 'domcontentloaded', timeout: 45000}).catch(() => {});
+await page.waitForTimeout(2500);
+await cleanPopup(page);
+}
+if (!(await extractExpiryTime(page, 2))) {
 const tabRecheck = page.locator('[role="tab"]:has-text("Billing"), button:has-text("PLAN")').last();
 await tabRecheck.scrollIntoViewIfNeeded().catch(() => {});
 await tabRecheck.click({ force: true}).catch(() => {});
 await page.waitForTimeout(2000);
 await cleanPopup(page);
+}
 
 const finalTimeData = await extractExpiryTime(page, 5);
 const finalTime = finalTimeData? finalTimeData.raw: '未获取到';
@@ -484,7 +506,7 @@ return { status: '核对未完成', screenshot: savedScreenshot};
 async function runOnce() {
 const email = (process.env.FREE_EMAIL || 'yuxiaojie0322@gmail.com').trim();
 const password = process.env.FREE_PASSWORD || '';
-const rawUrls = (process.env.SERVER_PAGE_URL || 'https://freemchost.com/app/servers/c63915c5-59b1-446a-8b77-9b2ea7bff9f2').trim();
+const rawUrls = (process.env.SERVER_PAGE_URL || 'https://freemchost.com/app/servers/5cef8017-47f8-4f78-928f-596d9d4d53e5?tab=manage').trim();
 const proxyUrl = (process.env.PROXY_URL || '').trim();
 const tgToken = (process.env.TG_BOT_TOKEN || '').trim();
 const tgChatId = (process.env.TG_CHAT_ID || '').trim();
@@ -530,7 +552,7 @@ await cleanPopup(page);
 await triggerStartServer(page);
 
 // 2. 检查租期、执行 60h 实体物理点击续期，并截取最新的倒计时卡片
-const billRes = await handleBillingRenew(page);
+const billRes = await handleBillingRenew(page, url);
 if (billRes.screenshot) {
 finalScreenshot = billRes.screenshot;
 }
